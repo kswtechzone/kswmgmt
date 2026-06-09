@@ -1,0 +1,102 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kswms-postgres-dev
+    environment:
+      POSTGRES_USER: kswms
+      POSTGRES_PASSWORD: kswms
+      POSTGRES_DB: kswms
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data-dev:/var/lib/postgresql/data
+    networks:
+      - kswms-network-dev
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kswms"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: kswms-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data-dev:/data
+    networks:
+      - kswms-network-dev
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ../../
+      dockerfile: apps/backend/Dockerfile
+    container_name: kswms-backend-dev
+    ports:
+      - "4000:4000"
+      - "9229:9229"
+    volumes:
+      - ../../apps/backend/src:/app/apps/backend/src
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://kswms:kswms@postgres:5432/kswms
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - kswms-network-dev
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../../
+      dockerfile: apps/frontend/Dockerfile.dev
+    container_name: kswms-frontend-dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../../apps/frontend:/app/apps/frontend
+      - /app/apps/frontend/node_modules
+      - /app/apps/frontend/.next
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+    depends_on:
+      - backend
+    networks:
+      - kswms-network-dev
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: kswms-nginx-dev
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.dev.conf:/etc/nginx/nginx.conf
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - kswms-network-dev
+    restart: unless-stopped
+
+volumes:
+  postgres-data-dev:
+  redis-data-dev:
+
+networks:
+  kswms-network-dev:
+    driver: bridge

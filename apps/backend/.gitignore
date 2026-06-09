@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.production
+.env.*.local
+*.log
+logs/
+uploads/
+coverage/
+.nyc_output/
+.turbo/
+*.tsbuildinfo
